@@ -24,7 +24,10 @@ SOFTWARE.
 from math import pi
 import numpy as np
 
-GRAVITATIONAL_ACCELERATION = 9.80665  # Standard acceleration of free fall g_n [m/s2], NIST SP 811 Appendix B.8. https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b-conversion-factors/nist-guide-si-appendix-b8
+from pvtlib.constants import G_N
+
+# Kept for existing code that uses this name; the value is defined once, in pvtlib.constants.
+GRAVITATIONAL_ACCELERATION = G_N  # Standard acceleration of free fall g_n [m/s2]
 
 def reynolds_number(rho: float, v: float, D: float, mu: float) -> float:
     '''

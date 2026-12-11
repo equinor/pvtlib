@@ -27,6 +27,8 @@ import numpy as np
 import pyaga8
 from scipy import optimize
 
+from pvtlib.constants import P_ATM_KPA, T0_K
+
 class AGA8:
     """
     A class to perform gas property calculations using the AGA8 equations of state, DETAIL [1]_ and GERG-2008 [2]_.
@@ -86,7 +88,7 @@ class AGA8:
                 properties[attr] = getattr(self.adapter, attr)
         
         properties['pressure_bara'] = properties['pressure']/100
-        properties['temperature_C'] = properties['temperature'] - 273.15
+        properties['temperature_C'] = properties['temperature'] - T0_K
 
         return properties
 
@@ -710,9 +712,9 @@ def _pressure_unit_conversion(pressure_value, pressure_unit = 'bara'):
     elif pressure_unit.lower() == 'psia':
         pressure = pressure_value * 6.89476
     elif pressure_unit.lower() == 'psig':
-        pressure = pressure_value * 6.89476 + 101.325
+        pressure = pressure_value * 6.89476 + P_ATM_KPA
     elif pressure_unit.lower() == 'barg':
-        pressure = pressure_value * 100 + 101.325
+        pressure = pressure_value * 100 + P_ATM_KPA
     elif pressure_unit.lower() == 'mpa':
         pressure = pressure_value * 1000
     elif pressure_unit.lower() == 'kpa':
@@ -744,9 +746,9 @@ def _temperature_unit_conversion(temperature_value, temperature_unit = 'C'):
 
     # Convert inputs to SI units, i.e. Kelvin
     if temperature_unit.lower() == 'c':
-        temperature = temperature_value + 273.15
+        temperature = temperature_value + T0_K
     elif temperature_unit.lower() == 'f':
-        temperature = (temperature_value - 32) * 5 / 9 + 273.15
+        temperature = (temperature_value - 32) * 5 / 9 + T0_K
     elif temperature_unit.lower() == 'k':
         temperature = temperature_value
     else:

@@ -29,6 +29,7 @@ try:
 except ImportError:
     __version__ = "0+unknown"
 
+from . import constants
 from . import metering
 from . import equipment
 from . import fluid_mechanics

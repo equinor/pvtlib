@@ -23,7 +23,9 @@ SOFTWARE.
 
 import numpy as np
 
-def level_from_differential_pressure(dP, rho1, rho2, h, g=9.80665, check_input=False):
+from pvtlib.constants import G_N
+
+def level_from_differential_pressure(dP, rho1, rho2, h, g=G_N, check_input=False):
     """
     Calculate level from differential pressure measurement. 
     The calculation assumes that the fluid with density rho1 is above the fluid with density rho2
@@ -42,7 +44,7 @@ def level_from_differential_pressure(dP, rho1, rho2, h, g=9.80665, check_input=F
     h : float
         Total height of the differential pressure sensor [m].
     g : float, optional
-        Acceleration due to gravity. The default is 9.80665 [m/s²]. 
+        Acceleration due to gravity. The default is the standard acceleration of free fall, 9.80665 [m/s²] (pvtlib.constants.G_N). 
     check_input : bool, optional
         If True, raise an error if the input is invalid. The default is False, in which case np.nan is returned.
 
@@ -79,7 +81,7 @@ def level_from_differential_pressure(dP, rho1, rho2, h, g=9.80665, check_input=F
 
     return h2
 
-def static_fluid_pressure(rho, h, pressure_unit='mbar', g=9.80665):
+def static_fluid_pressure(rho, h, pressure_unit='mbar', g=G_N):
     """
     Calculate the static pressure of a fluid column of height h and density rho. 
 
@@ -92,7 +94,7 @@ def static_fluid_pressure(rho, h, pressure_unit='mbar', g=9.80665):
     pressure_unit : str, optional
         Unit of the pressure. The default is 'mbar'.
     g : float, optional
-        Acceleration due to gravity. The default is 9.80665 [m/s²].
+        Acceleration due to gravity. The default is the standard acceleration of free fall, 9.80665 [m/s²] (pvtlib.constants.G_N).
 
     Returns
     -------
