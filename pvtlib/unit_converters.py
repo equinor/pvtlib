@@ -23,16 +23,18 @@ SOFTWARE.
 
 import math
 
+from pvtlib.constants import G_N, P_ATM_BARA, T0_K
+
 # Temperature
 def celsius_to_kelvin(celsius):
     '''Convert temperature from Celsius to Kelvin [°C → K].'''
-    kelvin = celsius+273.15
+    kelvin = celsius+T0_K
     return kelvin
 
 
 def kelvin_to_celsius(kelvin):
     '''Convert temperature from Kelvin to Celsius [K → °C].'''
-    celsius = kelvin-273.15
+    celsius = kelvin-T0_K
     return celsius
 
 
@@ -49,18 +51,18 @@ def fahrenheit_to_celsius(fahrenheit):
 
 def celsius_to_rankine(celsius):
     '''Convert temperature from Celsius to Rankine [°C → °R].'''
-    rankine = (celsius+273.15)*9/5
+    rankine = (celsius+T0_K)*9/5
     return rankine
 
 # Pressure
-def barg_to_bara(barg, P_atm=1.01325):
-    '''Convert pressure from bar gauge to bar absolute [barg → bara]. P_atm defaults to 1.01325 bar.'''
+def barg_to_bara(barg, P_atm=P_ATM_BARA):
+    '''Convert pressure from bar gauge to bar absolute [barg → bara]. P_atm defaults to the standard atmosphere, 1.01325 bar (pvtlib.constants.P_ATM_BARA).'''
     bara = barg + P_atm
     return bara
 
 
-def bara_to_barg(bara, P_atm=1.01325):
-    '''Convert pressure from bar absolute to bar gauge [bara → barg]. P_atm defaults to 1.01325 bar.'''
+def bara_to_barg(bara, P_atm=P_ATM_BARA):
+    '''Convert pressure from bar absolute to bar gauge [bara → barg]. P_atm defaults to the standard atmosphere, 1.01325 bar (pvtlib.constants.P_ATM_BARA).'''
     barg = bara-P_atm
     return barg
 
@@ -105,14 +107,14 @@ def bar_to_Pa(bar):
     return Pa
 
 
-def barg_to_Pa(barg, P_atm=1.01325):
-    '''Convert pressure from bar gauge to pascal [barg → Pa]. P_atm defaults to 1.01325 bar.'''
+def barg_to_Pa(barg, P_atm=P_ATM_BARA):
+    '''Convert pressure from bar gauge to pascal [barg → Pa]. P_atm defaults to the standard atmosphere, 1.01325 bar (pvtlib.constants.P_ATM_BARA).'''
     Pa = (barg+P_atm)*100000
     return Pa
 
 
-def Pa_to_barg(Pa, P_atm=1.01325):
-    '''Convert pressure from pascal to bar gauge [Pa → barg]. P_atm defaults to 1.01325 bar.'''
+def Pa_to_barg(Pa, P_atm=P_ATM_BARA):
+    '''Convert pressure from pascal to bar gauge [Pa → barg]. P_atm defaults to the standard atmosphere, 1.01325 bar (pvtlib.constants.P_ATM_BARA).'''
     barg = (Pa/100000)-P_atm
     return barg
 
@@ -128,8 +130,8 @@ def bar_to_kPa(bar):
     kPa = bar*100
     return kPa
 
-def barg_to_kPa(barg, P_atm=1.01325):
-    '''Convert pressure from bar gauge to kilopascal [barg → kPa]. P_atm defaults to 1.01325 bar.'''
+def barg_to_kPa(barg, P_atm=P_ATM_BARA):
+    '''Convert pressure from bar gauge to kilopascal [barg → kPa]. P_atm defaults to the standard atmosphere, 1.01325 bar (pvtlib.constants.P_ATM_BARA).'''
     bara = barg_to_bara(barg,P_atm)
     kPa = bara*100
     return kPa
@@ -529,14 +531,14 @@ def JoulePerkg_to_kiloJoulePerkg(JoulePerkg):
 
 
 def kiloJoulePerkg_to_meter(kiloJoulePerkg):
-    '''Convert specific energy from kJ/kg to hydraulic head in metres [kJ/kg → m], using g = 9.81 m/s².'''
-    meter = kiloJoulePerkg*1000/9.81
+    '''Convert specific energy from kJ/kg to hydraulic head in metres [kJ/kg → m], using the standard acceleration of free fall g = 9.80665 m/s² (pvtlib.constants.G_N).'''
+    meter = kiloJoulePerkg*1000/G_N
     return meter
 
 
 def meter_to_kiloJoulePerkg(meter):
-    '''Convert hydraulic head in metres to specific energy in kJ/kg [m → kJ/kg], using g = 9.81 m/s².'''
-    kiloJoulePerkg = meter/1000*9.81
+    '''Convert hydraulic head in metres to specific energy in kJ/kg [m → kJ/kg], using the standard acceleration of free fall g = 9.80665 m/s² (pvtlib.constants.G_N).'''
+    kiloJoulePerkg = meter/1000*G_N
     return kiloJoulePerkg
 
 # Velocity: m/s, km/h, mph

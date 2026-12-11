@@ -24,6 +24,8 @@ SOFTWARE.
 import math
 import numpy as np
 
+from pvtlib.constants import T0_K
+
 def energy_rate_balance(h_in, h_out, massflow, vel_in, vel_out):
     '''
     Energy rate balance over control volume
@@ -129,7 +131,7 @@ def natural_gas_viscosity_Lee_et_al(T, M, rho):
     https://petrowiki.spe.org/Gas_viscosity
     '''
 
-    T_R = (T + 273.15) * 9/5  # Convert Celsius to Rankine
+    T_R = (T + T0_K) * 9/5  # Convert Celsius to Rankine
     rho_gpercm3 = rho/1000
 
     K1 = ((9.4+0.02*M)*T_R**1.5)/(209+19*M+T_R)
@@ -228,7 +230,10 @@ def molar_mass_from_sos_kappa(measured_sos, kappa, Z, temperature_C, R=8.3144621
     temperature_C : float
         Temperature [C]
     R : float, optional
-        Universal gas constant [J/(mol·K)]. Default is 8.3144621 (GERG-2008).
+        Universal gas constant [J/(mol·K)]. Default is 8.3144621. This is not the value used
+        inside the AGA8 equations called by pvtlib (8.314472 for GERG-2008, 8.31451 for DETAIL); the
+        difference is 1.2 ppm and 5.8 ppm. For strict consistency with kappa and Z from an equation of
+        state, pass the R of that equation. See pvtlib.constants for why there is no common R.
 
     Returns
     -------
@@ -239,7 +244,7 @@ def molar_mass_from_sos_kappa(measured_sos, kappa, Z, temperature_C, R=8.3144621
     ----------
     .. [1] Hågenvik, C., D. Van Putten, and D. Mæland, Exploring the Relationship between Speed of Sound, Density, and Isentropic Exponent. Global Flow Measurement Workshop, 2024
     '''
-    T_K = temperature_C + 273.15
+    T_K = temperature_C + T0_K
 
     if measured_sos == 0:
         M = np.nan
@@ -266,7 +271,10 @@ def Z_from_sos_kappa(measured_sos, kappa, molar_mass, temperature_C, R=8.3144621
     temperature_C : float
         Temperature [C]
     R : float, optional
-        Universal gas constant [J/(mol·K)]. Default is 8.3144621 (GERG-2008).
+        Universal gas constant [J/(mol·K)]. Default is 8.3144621. This is not the value used
+        inside the AGA8 equations called by pvtlib (8.314472 for GERG-2008, 8.31451 for DETAIL); the
+        difference is 1.2 ppm and 5.8 ppm. For strict consistency with kappa and Z from an equation of
+        state, pass the R of that equation. See pvtlib.constants for why there is no common R.
 
     Returns
     -------
@@ -277,7 +285,7 @@ def Z_from_sos_kappa(measured_sos, kappa, molar_mass, temperature_C, R=8.3144621
     ----------
     .. [1] Hågenvik, C., D. Van Putten, and D. Mæland, Exploring the Relationship between Speed of Sound, Density, and Isentropic Exponent. Global Flow Measurement Workshop, 2024
     '''
-    T_K = temperature_C + 273.15
+    T_K = temperature_C + T0_K
     M_kg_per_mol = molar_mass / 1e3  # Convert kg/kmol to kg/mol
 
     if kappa == 0 or R == 0 or T_K == 0:

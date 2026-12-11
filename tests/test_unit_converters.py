@@ -362,11 +362,14 @@ def test_JoulePerkg_to_kiloJoulePerkg():
     assert JoulePerkg_to_kiloJoulePerkg(0) == 0
 
 def test_kiloJoulePerkg_to_meter():
-    assert round(kiloJoulePerkg_to_meter(1), 4) == 101.9368
+    # Head h = e / g_n with g_n = 9.80665 m/s2 (NIST SP 811): 1 kJ/kg = 1000 J/kg -> 101.9716 m.
+    assert round(kiloJoulePerkg_to_meter(1), 4) == 101.9716
     assert kiloJoulePerkg_to_meter(0) == 0
 
 def test_meter_to_kiloJoulePerkg():
-    assert round(meter_to_kiloJoulePerkg(101.9368), 4) == 1
+    # e = h * g_n: 101.9716 m -> 0.99999984 kJ/kg; 100 m -> 0.980665 kJ/kg.
+    assert round(meter_to_kiloJoulePerkg(101.9716), 4) == 1
+    assert round(meter_to_kiloJoulePerkg(100), 9) == 0.980665
     assert meter_to_kiloJoulePerkg(0) == 0
 
 def test_metersPerSecond_to_kilometersPerHour():
