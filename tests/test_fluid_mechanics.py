@@ -21,8 +21,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
-from pvtlib import fluid_mechanics
+import math
+
+import fluids.friction
 import numpy as np
+import pytest
+
+from pvtlib import fluid_mechanics
 
 
 def test_mixture_density_homogeneous_cases():
@@ -1518,3 +1523,117 @@ def test_lockhart_martinelli_parameter_nonfinite_inputs():
         for nonfinite in [np.nan, np.inf, -np.inf]:
             kwargs = dict(valid, **{argument: nonfinite})
             assert np.isnan(fluid_mechanics.lockhart_martinelli_parameter(**kwargs)), f"{argument}={nonfinite}"
+
+
+# %% Friction factor
+
+def _colebrook_residual(f, Re, eD):
+    '''Residual of the Colebrook equation, 1/sqrt(f) + 2 log10(eD/3.7 + 2.51/(Re sqrt(f))).'''
+    return 1.0 / math.sqrt(f) + 2.0 * math.log10(eD / 3.7 + 2.51 / (Re * math.sqrt(f)))
+
+
+FRICTION_RE_GRID = [4.0e3, 1.0e4, 1.0e5, 1.0e6, 1.0e7, 1.0e8]
+FRICTION_ED_GRID = [0.0, 1.0e-6, 1.0e-4, 1.0e-3, 1.0e-2, 5.0e-2]
+
+
+def test_friction_factor_laminar_is_64_over_Re():
+    '''Hagen-Poiseuille, f = 64/Re, for all methods up to Re = 2300 (Churchill below Re = 1).'''
+    for method in ['colebrook', 'haaland', 'swamee_jain']:
+        for Re in [1e-3, 1.0, 100.0, 1000.0, 2300.0]:
+            assert fluid_mechanics.friction_factor(Re, 1e-3, method=method) == 64.0 / Re
+    assert fluid_mechanics.friction_factor(0.5, 0.0, method='churchill') == 128.0
+
+
+def test_friction_factor_colebrook_satisfies_colebrook_equation():
+    '''The Newton solution must satisfy the Colebrook equation to machine precision.'''
+    for Re in FRICTION_RE_GRID:
+        for eD in FRICTION_ED_GRID:
+            f = fluid_mechanics.friction_factor(Re, eD)
+            assert abs(_colebrook_residual(f, Re, eD)) < 1e-12, (Re, eD)
+
+
+def test_friction_factor_colebrook_fully_rough_limit():
+    '''At very high Re, Colebrook tends to the fully rough law 1/sqrt(f) = -2 log10(eD/3.7). The
+    remaining viscous term changes f by about (4/ln10) (2.51/(Re sqrt f))/(eD/3.7) * sqrt(f)
+    relative, which at Re = 1e15 is below 2e-11 for these roughnesses.'''
+    for eD in [1e-3, 1e-2, 5e-2]:
+        f_rough = (-2.0 * math.log10(eD / 3.7)) ** -2
+        assert math.isclose(fluid_mechanics.friction_factor(1e15, eD), f_rough, rel_tol=1e-10)
+
+
+def test_friction_factor_matches_fluids():
+    '''Same formulas as the independent implementation in fluids 1.3.1. fluids writes Swamee-Jain
+    with (6.97/Re)^0.9, i.e. 5.7397 instead of the printed 5.74, which gives up to 2e-6
+    relative difference.'''
+    reference = {
+        'colebrook': (fluids.friction.Colebrook, 1e-12),
+        'haaland': (fluids.friction.Haaland, 1e-12),
+        'swamee_jain': (fluids.friction.Swamee_Jain_1976, 3e-6),
+    }
+    for method, (func, rel_tol) in reference.items():
+        for Re in FRICTION_RE_GRID:
+            for eD in FRICTION_ED_GRID:
+                assert math.isclose(fluid_mechanics.friction_factor(Re, eD, method=method), func(Re, eD),
+                                    rel_tol=rel_tol), (method, Re, eD)
+    for Re in [1.0, 10.0, 1000.0, 2300.0, 3000.0] + FRICTION_RE_GRID:
+        for eD in FRICTION_ED_GRID:
+            assert math.isclose(fluid_mechanics.friction_factor(Re, eD, method='churchill'),
+                                fluids.friction.Churchill_1977(Re, eD), rel_tol=1e-12), (Re, eD)
+
+
+def test_friction_factor_transitional_range():
+    '''NaN for 2300 < Re < 4000 except with Churchill; ValueError with check_input.'''
+    for method in ['colebrook', 'haaland', 'swamee_jain']:
+        for Re in [2300.0001, 3000.0, 3999.999]:
+            assert math.isnan(fluid_mechanics.friction_factor(Re, 1e-4, method=method))
+        with pytest.raises(ValueError):
+            fluid_mechanics.friction_factor(3000.0, 1e-4, method=method, check_input=True)
+    assert math.isclose(fluid_mechanics.friction_factor(3000.0, 1e-4, method='churchill'),
+                        fluids.friction.Churchill_1977(3000.0, 1e-4), rel_tol=1e-12)
+
+
+def test_friction_factor_invalid_input():
+    for Re, eD in [(0.0, 0.0), (-1000.0, 0.0), (1e5, -1e-4), (np.nan, 0.0), (1e5, np.nan), (np.inf, 0.0)]:
+        assert math.isnan(fluid_mechanics.friction_factor(Re, eD)), (Re, eD)
+        with pytest.raises(ValueError):
+            fluid_mechanics.friction_factor(Re, eD, check_input=True)
+
+
+def test_friction_factor_unknown_method_raises():
+    with pytest.raises(ValueError):
+        fluid_mechanics.friction_factor(1e5, 1e-4, method='blasius')
+
+def test_friction_factor_relative_roughness_domain():
+    '''Above the mathematical limit of each equation (no positive solution) NaN, or ValueError with
+    check_input. Colebrook: eps/D < 3.7. Haaland and Swamee-Jain need their log argument below 1
+    at Re = 4000, i.e. eps/D < 3.694 and 3.688; Churchill 0.27 eps/D < 1.'''
+    for method, eD in [('colebrook', 3.7), ('colebrook', 4.0), ('churchill', 3.71), ('haaland', 3.695),
+                       ('swamee_jain', 3.6993283954705336), ('haaland', 1e300)]:
+        assert math.isnan(fluid_mechanics.friction_factor(1e5, eD, method=method)), (method, eD)
+        with pytest.raises(ValueError):
+            fluid_mechanics.friction_factor(1e5, eD, method=method, check_input=True)
+    # Just inside the Colebrook domain the solution still satisfies the equation.
+    f = fluid_mechanics.friction_factor(1e5, 3.6)
+    assert abs(_colebrook_residual(f, 1e5, 3.6)) < 1e-12
+
+
+def test_friction_factor_colebrook_extreme_roughness_and_Re():
+    '''Newton solution where round-off matters: a + b/sqrt(f) close to 1 near the roughness limit
+    (reference value from a 60-digit bisection of the Colebrook equation), the largest float below
+    3.7, and smooth pipe at Re = 1e15 (reference fluids 1.3.1).'''
+    assert fluid_mechanics.friction_factor(4877.0, 3.4) == pytest.approx(185.562707561109, rel=1e-13)
+    f = fluid_mechanics.friction_factor(4000.0, math.nextafter(3.7, 0.0))
+    assert math.isfinite(f) and f > 0
+    assert math.isclose(fluid_mechanics.friction_factor(837394527259570.6, 0.0),
+                        fluids.friction.Colebrook(837394527259570.6, 0.0), rel_tol=1e-13)
+
+
+def test_friction_factor_round_off_at_regime_limits_and_numpy_types():
+    '''Re within a few units in the last place of 2300 or 4000 is taken as that limit; NumPy
+    scalars give the same result as Python floats.'''
+    assert fluid_mechanics.friction_factor(math.nextafter(2300.0, 3000.0), 0.0) == 64.0 / 2300.0
+    assert fluid_mechanics.friction_factor(math.nextafter(4000.0, 0.0), 0.0) == \
+        pytest.approx(fluid_mechanics.friction_factor(4000.0, 0.0), rel=1e-14)
+    assert math.isnan(fluid_mechanics.friction_factor(2300.001, 0.0))
+    assert fluid_mechanics.friction_factor(np.int16(1000), np.float32(0.0)) == 0.064
+    assert fluid_mechanics.friction_factor(np.int32(100000), 1e-4) == fluid_mechanics.friction_factor(1e5, 1e-4)

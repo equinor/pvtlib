@@ -40,7 +40,9 @@ The documentation, with the examples and the API reference, is at https://equino
 ## Features
 
 - **Thermodynamics**: Thermodynamic functions
-- **Fluid Mechanics**: Fluid mechanic functions
+- **Fluid Mechanics**: Fluid mechanic functions, e.g. Reynolds number and Darcy friction factor
+- **Constants**: Physical constants shared across the package (standard acceleration of free fall,
+  standard atmosphere)
 - **Metering**: Metering functions
   - Ultrasonic wet-gas over-reading correction using van Putten et al. (NSFMW, 2015),
     implementing the simplified model (Equations 29-30), not the full physical model
@@ -50,7 +52,10 @@ The documentation, with the examples and the API reference, is at https://equino
 - **Equipment**:
   - **Compressors**: Compressor performance calculations (e.g. polytropic exponent, polytropic head and efficiency)
   - **Separators**: Separator/scrubber sizing functions (e.g. K-value calculations)
-  - **Valves**: Valve flow calculations (e.g. Kv/Cv flow factor)
+  - **Pipes**: Single-phase pressure drop in pipes with fittings and elevation, and flow rate from
+    pressure drop, for liquids and isothermal gas flow
+  - **Fittings**: Loss coefficients of fittings (tabulated typical values, sudden expansion)
+  - **Valves**: Valve flow calculations (e.g. Kv/Cv flow factor), and loss coefficient K from Kv
 
 
 ### Handling of invalid input

@@ -91,6 +91,13 @@ and the gas densimetric Froude number as a function of gas volume flow.
 
 **Required packages**: pvtlib, numpy, matplotlib
 
+### 15 Pipe Flow Pressure Drop
+Calculate single-phase pressure drop in a pipe with elbows and elevation, and the flow rate
+from a measured pressure drop, split into wall friction, elbows and static head. Includes
+isothermal gas flow: outlet pressure from the mass flow, and mass flow from the pressures.
+
+**Required packages**: pvtlib only
+
 ## Usage
 
 Each example is contained in its own numbered folder with:

@@ -19,9 +19,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-"""
-
-"""Physical constants shared across pvtlib.
+______________________________________________________________________________
+Physical constants shared across pvtlib.
 
 Every module that needs one of these constants imports it from here instead of writing the
 number again, also in default arguments, e.g. ``def static_fluid_pressure(rho, h, g=G_N)``.
@@ -56,10 +55,10 @@ References
 """
 
 G_N = 9.80665
-"""Standard acceleration of free fall [m/s2], exact by definition [1]_."""
+"""Standard acceleration of free fall [m/s2], exact by definition (NIST SP 811, Appendix B.8)."""
 
 P_ATM_PA = 101325.0
-"""Standard atmosphere [Pa], exact by definition [1]_."""
+"""Standard atmosphere [Pa], exact by definition (NIST SP 811, Appendix B.8)."""
 
 P_ATM_KPA = P_ATM_PA / 1e3
 """Standard atmosphere [kPa], derived from `P_ATM_PA`."""
@@ -68,4 +67,4 @@ P_ATM_BARA = P_ATM_PA / 1e5
 """Standard atmosphere [bara], derived from `P_ATM_PA`. Default ambient pressure for barg <-> bara."""
 
 T0_K = 273.15
-"""Temperature of 0 degC in kelvin [K]: T/K = t/degC + 273.15, exact [1]_."""
+"""Temperature of 0 degC in kelvin [K]: T/K = t/degC + 273.15, exact (NIST SP 811, Appendix B.8)."""

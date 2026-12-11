@@ -21,6 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
+import math
 from math import pi
 import numpy as np
 
@@ -57,6 +58,238 @@ def reynolds_number(rho: float, v: float, D: float, mu: float) -> float:
     Re = rho * v * D / mu
     
     return Re
+
+
+#%% Friction factor
+RE_LAMINAR_MAX = 2300.0  # Laminar flow up to this Reynolds number [-], Moody diagram in [1] of friction_factor, Fig. 11.3
+RE_TURBULENT_MIN = 4000.0  # Turbulent flow from this Reynolds number [-], [1] of friction_factor, section 11.1
+
+
+def _colebrook(Re, relative_roughness):
+    '''
+    Darcy friction factor from the Colebrook equation, solved with Newton's method.
+
+    With x = 1/sqrt(f), a = (eps/D)/3.7 and b = 2.51/Re the Colebrook equation is
+
+        g(x) = x + 2 log10(a + b x) = 0,  g'(x) = 1 + (2/ln 10) b / (a + b x).
+
+    g is increasing and concave, so the tangent lies above g: after the first Newton step every
+    iterate is at or below the root and increases monotonically towards it. The start value must
+    satisfy a + b x < 1 for the first step to stay at x > 0; the Haaland approximation is used when
+    it does. The root is positive when a < 1 (eps/D < 3.7), which the caller checks.
+
+    Near the roughness limit a + b x is close to 1, and log10(a + b x) is evaluated as
+    log1p(b x - (1 - a)) / ln 10 with 1 - a = (3.7 - eps/D)/3.7, to avoid cancellation; elsewhere
+    the logarithm of a + b x is used directly. The iteration stops when the step is at round-off
+    level, or not positive after the first step (monotone in exact arithmetic, so a non-positive
+    step is round-off). NaN if it does not converge.
+    '''
+    ln10 = math.log(10.0)
+    a = relative_roughness / 3.7
+    one_minus_a = (3.7 - relative_roughness) / 3.7
+    b = 2.51 / Re
+    # Start value from Haaland, 1/sqrt(f) = -1.8 log10((eps/D/3.7)^1.11 + 6.9/Re).
+    x = -1.8 * math.log10(a**1.11 + 6.9 / Re)
+    if not (x > 0.0 and b * x < one_minus_a):
+        x = 0.5 * one_minus_a / b
+    tol = 4.0 * np.finfo(float).eps
+    for iteration in range(100):
+        s_minus_1 = b * x - one_minus_a  # a + b x - 1
+        if abs(s_minus_1) < 0.5:
+            s, ln_s = 1.0 + s_minus_1, math.log1p(s_minus_1)
+        else:
+            s = a + b * x
+            ln_s = math.log(s)
+        dx = (x + 2.0 * ln_s / ln10) / (1.0 + 2.0 * b / (s * ln10))
+        x -= dx
+        if abs(dx) <= tol * x or (iteration > 0 and dx >= 0.0):
+            return 1.0 / (x * x)
+    return np.nan
+
+
+def _churchill_1977(Re, relative_roughness):
+    '''
+    Darcy friction factor from Churchill (1977), one equation for laminar, transitional and
+    turbulent flow [1]_, as printed in eq. (2) of [2]_.
+
+    References
+    ----------
+    .. [1] Churchill, S.W. (1977). Friction-factor equation spans all fluid-flow regimes. Chemical
+       Engineering 84(24), 91-92.
+    .. [2] Brkic, D., Praks, P. (2018). Unified friction formulation from laminar to fully rough
+       turbulent flow. Applied Sciences 8(11), 2036. doi:10.3390/app8112036 (open access).
+    '''
+    A = (2.457 * math.log(1.0 / ((7.0 / Re) ** 0.9 + 0.27 * relative_roughness))) ** 16
+    B = (37530.0 / Re) ** 16
+    return 8.0 * ((8.0 / Re) ** 12 + (A + B) ** -1.5) ** (1.0 / 12.0)
+
+
+def _haaland(Re, relative_roughness):
+    '''Darcy friction factor, Haaland (1983) explicit approximation of Colebrook, turbulent flow.
+    Eq. 11.36 in Bar-Meir, Basics of Fluid Mechanics, v0.6.7.'''
+    return (-1.8 * math.log10((relative_roughness / 3.7) ** 1.11 + 6.9 / Re)) ** -2
+
+
+def _swamee_jain(Re, relative_roughness):
+    '''Darcy friction factor, Swamee and Jain (1976) explicit approximation of Colebrook, turbulent
+    flow. Eq. 11.35 in Bar-Meir, Basics of Fluid Mechanics, v0.6.7.'''
+    return 0.25 / math.log10(relative_roughness / 3.7 + 5.74 / Re**0.9) ** 2
+
+
+# Turbulent-branch formula per method. These methods share 64/Re up to Re = 2300 and NaN in the
+# transitional range. 'churchill' is handled separately because it is continuous.
+_TURBULENT_FRICTION = {
+    'colebrook': _colebrook,
+    'haaland': _haaland,
+    'swamee_jain': _swamee_jain,
+}
+FRICTION_FACTOR_METHODS = ('colebrook', 'churchill', 'haaland', 'swamee_jain')
+
+
+def _relative_roughness_in_domain(relative_roughness, method):
+    '''
+    True if the turbulent friction equation of `method` has a valid (finite, positive) solution
+    for this relative roughness at every Re >= 4000.
+
+    The logarithms in the equations must have arguments below 1. The arguments decrease with Re,
+    so Re = 4000 is the worst case. Colebrook: eps/D/3.7 < 1 (as Re -> infinity the equation
+    becomes 1/sqrt(f) = -2 log10(eps/D/3.7)). Churchill: 0.27 eps/D < 1. These are mathematical
+    limits, far above roughnesses of real pipes; they are not validity limits of the equations.
+    '''
+    # Compared with precomputed bounds, so that no power of a possibly extreme input is evaluated.
+    return relative_roughness < _RELATIVE_ROUGHNESS_LIMIT.get(method, -1.0)
+
+
+# Upper limits of relative roughness from the conditions in _relative_roughness_in_domain.
+_RELATIVE_ROUGHNESS_LIMIT = {
+    'colebrook': 3.7,
+    'churchill': 1.0 / 0.27,
+    'haaland': 3.7 * (1.0 - 6.9 / RE_TURBULENT_MIN) ** (1.0 / 1.11),  # 3.6942
+    'swamee_jain': 3.7 * (1.0 - 5.74 / RE_TURBULENT_MIN**0.9),  # 3.6878
+}
+
+
+def _check_friction_factor_method(method):
+    '''Raise ValueError for an unknown friction factor method (a programming error).'''
+    if method not in FRICTION_FACTOR_METHODS:
+        raise ValueError(f"Unknown friction factor method '{method}'. Use one of {FRICTION_FACTOR_METHODS}.")
+
+
+def friction_factor(Re, relative_roughness, method='colebrook', check_input=False):
+    r'''
+    Darcy friction factor for fully developed single-phase flow in a circular pipe.
+
+    The Darcy friction factor is four times the Fanning friction factor. Methods:
+
+    - ``'colebrook'`` (default): laminar :math:`f = 64/Re` for Re <= 2300 [1]_, the Colebrook
+      equation for Re >= 4000 [1]_, solved to machine precision with Newton's method.
+      NaN in the transitional range 2300 < Re < 4000, where neither equation is valid.
+    - ``'churchill'``: Churchill (1977) [2]_, one continuous equation for laminar, transitional and
+      turbulent flow. Below Re = 1 it equals 64/Re to machine precision, and 64/Re is used there.
+      Use it where a continuous result through the transitional range is needed; the value in
+      that range is an interpolation, not a validated prediction.
+    - ``'haaland'`` [1]_ and ``'swamee_jain'`` [1]_: explicit approximations of Colebrook, for
+      reproducing other tools (e.g. NeqSim uses Haaland). Same structure as ``'colebrook'``: 64/Re
+      to Re = 2300, NaN in the transitional range, the approximation from Re = 4000.
+
+    Largest deviation from the Colebrook equation found on a grid of 400 Re values from 4e3 to 1e8
+    and 63 relative roughness values from 0 to 0.05: Haaland 1.42 %, Churchill 3.15 %, Swamee-Jain
+    3.36 %. These are grid results, not proven bounds.
+
+    A Reynolds number within a few units of the last place (8 machine epsilon, relative) outside
+    2300 or 4000 is taken as that limit, so that round-off in Re = rho v D / mu does not move a
+    value at a limit into the transitional range. NaN (or ValueError with check_input) is
+    returned if the equation of method has no valid solution for the relative roughness, i.e.
+    above about 3.7 (Colebrook, Haaland, Swamee-Jain) or 3.7037 (Churchill). These are
+    mathematical limits, far above the roughness of real pipes; the accuracy figures above were
+    evaluated for relative roughness from 0 to 0.05. Close to these limits f is extremely
+    sensitive to the relative roughness (f tends to infinity at the limit).
+
+    Colebrook equation:
+
+    .. math::
+        \frac{1}{\sqrt{f}} = -2\log_{10}\left(\frac{\varepsilon/D}{3.7} + \frac{2.51}{Re\sqrt{f}}\right)
+
+    Parameters
+    ----------
+    Re : float
+        Reynolds number [-], see `reynolds_number`.
+    relative_roughness : float
+        Absolute wall roughness divided by inner diameter, :math:`\varepsilon/D` [-].
+    method : str, optional
+        ``'colebrook'`` (default), ``'churchill'``, ``'haaland'`` or ``'swamee_jain'``.
+    check_input : bool, optional
+        If True, raise ValueError for invalid input or a Reynolds number in the transitional range.
+        If False (default), return NaN.
+
+    Returns
+    -------
+    f : float
+        Darcy friction factor [-].
+
+    Raises
+    ------
+    ValueError
+        If `method` is unknown (always), or, with `check_input` True, if `Re` or
+        `relative_roughness` is invalid or `Re` is in the transitional range.
+
+    References
+    ----------
+    .. [1] Bar-Meir, G. (2022). Basics of Fluid Mechanics, version 0.6.7, GNU FDL. Eq. 11.17
+       (laminar flow), Fig. 11.3 (Moody diagram, laminar Re <= 2300), section 11.1 (turbulent above
+       Re = 4000), eq. 11.33 (Colebrook-White), eq. 11.35 (Swamee-Jain), eq. 11.36 (Haaland).
+       https://potto.org/fluidMechanics.pdf
+    .. [2] Churchill, S.W. (1977). Friction-factor equation spans all fluid-flow regimes. Chemical
+       Engineering 84(24), 91-92. Printed as eq. (2) in Brkic, D., Praks, P. (2018), Applied
+       Sciences 8(11), 2036, doi:10.3390/app8112036.
+    '''
+    _check_friction_factor_method(method)
+
+    # Plain floats: NumPy integer or float32 scalars would otherwise lose range or precision in the
+    # intermediate powers.
+    Re, relative_roughness = float(Re), float(relative_roughness)
+    valid = (math.isfinite(Re) and math.isfinite(relative_roughness)
+             and Re > 0 and relative_roughness >= 0
+             and _relative_roughness_in_domain(relative_roughness, method))
+    if not valid:
+        if check_input:
+            raise ValueError('Re must be finite and > 0; relative_roughness finite, >= 0 and within the '
+                             'domain of the friction equation')
+        return np.nan
+
+    if method == 'churchill':
+        # Below Re = 1 Churchill equals 64/Re to machine precision; 64/Re there avoids overflow of
+        # (8/Re)^12 at extremely small Re.
+        try:
+            f = 64.0 / Re if Re < 1.0 else _churchill_1977(Re, relative_roughness)
+        except (ZeroDivisionError, OverflowError):
+            f = math.inf
+        return _finite_friction_factor(f, Re, relative_roughness, check_input)
+
+    # Round-off tolerance at the regime limits (a few units in the last place).
+    snap = 8.0 * np.finfo(float).eps
+    if Re <= RE_LAMINAR_MAX * (1.0 + snap):
+        return _finite_friction_factor(64.0 / min(Re, RE_LAMINAR_MAX), Re, relative_roughness, check_input)
+    if Re < RE_TURBULENT_MIN * (1.0 - snap):
+        if check_input:
+            raise ValueError(f'Re = {Re:.0f} is in the transitional range 2300 < Re < 4000; '
+                             "use method='churchill' for a continuous value")
+        return np.nan
+    try:
+        f = _TURBULENT_FRICTION[method](Re, relative_roughness)
+    except (ValueError, ZeroDivisionError, OverflowError):
+        f = np.nan
+    return _finite_friction_factor(f, Re, relative_roughness, check_input)
+
+
+def _finite_friction_factor(f, Re, relative_roughness, check_input):
+    '''f if it is finite and positive; otherwise NaN, or ValueError with check_input. Extreme but
+    finite input can give a friction factor that is not representable, e.g. 64/Re for Re = 5e-324.'''
+    if math.isfinite(f) and f > 0:
+        return f
+    if check_input:
+        raise ValueError(f'No finite friction factor for Re = {Re}, relative_roughness = {relative_roughness}')
+    return np.nan
 
 
 def superficial_velocity(Q_phase, D):

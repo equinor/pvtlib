@@ -22,5 +22,7 @@ SOFTWARE.
 """
 
 from . import compressors
+from . import fittings
+from . import pipes
 from . import separators
 from . import valves

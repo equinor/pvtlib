@@ -34,6 +34,9 @@ dependencies = [
 # Runs the test suite in tests/.
 test = [
     "pytest>=7.0",
+    # Independent reference implementation for the pipe flow tests. Pinned, so a new release of
+    # fluids cannot change the reference values.
+    "fluids==1.3.1",
 ]
 # Extra packages the scripts and notebooks in examples/ need, including the notebook runner.
 examples = [
